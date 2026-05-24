@@ -3,13 +3,17 @@ name: unbox
 description: >
   Use when profiling researchers beyond their publication list — personality,
   early career, mentorship lineage, direction evolution, deleted content.
+  Also supports entity mode for profiling companies/orgs/labs (funding, team, products, business).
   Also supports targeted gap-filling on existing profiles (--mode=backfill).
-  Triggers: /unbox, 开盒, researcher profile, 'who is this author', backfill, 补全.
+  Triggers: /unbox, 开盒, researcher profile, 'who is this author', backfill, 补全,
+  company profile, 'survey this company', org profile.
 ---
 
-# Unbox — 研究者画像调研
+# Unbox — 研究者 & 实体画像调研
 
-不是查简历，是拼人。发表列表谁都能查，要挖的是性格信号、早期经历、方向演变、师门关系。
+两种模式：
+- **默认（人物）**：不是查简历，是拼人。发表列表谁都能查，要挖的是性格信号、早期经历、方向演变、师门关系。
+- **Entity（实体）**：不是看官网，是拼全景。融资、团队、研究、产品、商业模式、资本市场格局。
 
 ## When to Use
 
@@ -17,6 +21,8 @@ description: >
 - User asks to research/profile researchers ("这人什么背景", "who is this author")
 - User pastes a paper link and wants to know about the authors
 - User wants to understand a research group's composition
+- User asks to survey/profile a company or org ("survey this company", "这家公司什么情况")
+- User provides a company URL and wants a full profile
 
 ## When NOT to Use
 
@@ -27,19 +33,27 @@ description: >
 ## Command
 
 ```
-/unbox <input>                    # full investigation (default)
+/unbox <input>                    # full investigation — person (default)
+/unbox --mode=entity <input>     # full investigation — company/org/lab
 /unbox --mode=backfill [name]     # targeted gap-filling on existing profiles
 /unbox --mode=backfill --top N    # top N profiles by gap count
 /unbox --mode=backfill --dry-run  # show gap analysis only
 ```
 
-### Full Mode (default)
+### Full Mode — Person (default)
 
 Input is one of:
 - arXiv URL: `https://arxiv.org/abs/...`
 - OpenReview URL: `https://openreview.net/forum?id=...`
 - Comma-separated names: `"Alice Zhang, Bob Li, Charlie Wang"`
 - Local file path (one name per line)
+
+### Entity Mode (`--mode=entity`)
+
+Input is one of:
+- Company URL: `https://example.ai/`
+- Company name: `"Thinking Machines Lab"`, `"Black Forest Labs"`
+- Comma-separated names: `"BFL, World Labs, Luma AI"` (batch mode)
 
 ## Workflow
 
@@ -181,6 +195,56 @@ After each batch, merge backfill results into original profiles. Reference `refe
 ### Backfill Step 5: Summary Report
 
 Print per-profile changes (sections added, leads resolved, new leads from snowball).
+
+---
+
+## Entity Mode Workflow (`--mode=entity`)
+
+**Before executing, read `references/entity-subagent-prompt.md` for the full per-entity pipeline.**
+
+### Entity Step 1: Parse Input
+
+| Input | Detection | Action |
+|-------|-----------|--------|
+| URL (https://...) | URL regex | Use as primary source, extract company name |
+| Company name string | No URL scheme, no comma | Single entity |
+| Comma-separated | Contains `,` | Split, batch mode |
+
+### Entity Step 2: Create Output Directory
+
+```bash
+mkdir -p ~/outputs/unbox/entities ~/outputs/unbox/overviews
+```
+
+### Entity Step 3: Dispatch Subagents
+
+For each entity, spawn one subagent using the Agent tool:
+
+- **All subagents launch in parallel** (batch mode)
+- Each subagent receives the full prompt from `references/entity-subagent-prompt.md` with `{ENTITY}` and `{URL}` replaced
+- Each subagent writes its report to `~/outputs/unbox/entities/{slug}.md`
+- Slug: lowercase name, spaces replaced with `-` (e.g., "Black Forest Labs" → `black-forest-labs`)
+
+### Entity Step 4: Assemble Overview
+
+After all subagents complete, create `~/outputs/unbox/overviews/_entity-overview.md`:
+
+```markdown
+# Entity Unbox Report
+
+Generated: {date}
+Entities: {count}
+
+| 名称 | 赛道 | 融资 | 估值 | 团队 | 一句话 |
+|------|------|------|------|------|--------|
+| ... | ... | ... | ... | ... | ... |
+```
+
+### Entity Step 5: Report to User
+
+Print the overview table and path to `~/outputs/unbox/entities/`.
+
+---
 
 ## Common Mistakes
 
