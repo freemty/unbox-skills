@@ -1,6 +1,6 @@
 ---
 name: unbox-graph
-description: Use when synchronizing, exporting, enriching, or reasoning over the researcher relationship graph.
+description: Use when synchronizing, exporting, enriching, or reasoning over the researcher relationship graph. Triggers on /unbox-graph, graph sync, graph enrich, graph think, 更新图谱, 图谱分析, 交叉验证.
 ---
 
 # Unbox Graph

@@ -1,6 +1,6 @@
 ---
 name: unbox
-description: Use when profiling a researcher or entity beyond publications, including identity, chronology, personality signals, network, and unresolved gaps.
+description: Use when profiling a researcher or entity beyond publications, including identity, chronology, personality signals, network, and unresolved gaps. Triggers on /unbox, 开盒, researcher profile, 'who is this author', backfill, 补全, company profile, 'survey this company', org profile.
 ---
 
 # Unbox

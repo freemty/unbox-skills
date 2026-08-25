@@ -1,6 +1,6 @@
 ---
 name: unbox-to-wiki
-description: Use when compiling researched profiles into selective selfOS wiki entries or enriching thin existing entities.
+description: Use when compiling researched profiles into selective selfOS wiki entries or enriching thin existing entities. Triggers on /unbox-to-wiki, unbox to wiki, 入库, researcher to wiki.
 ---
 
 # Unbox to Wiki
