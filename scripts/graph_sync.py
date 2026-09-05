@@ -14,6 +14,9 @@ Idempotent — running twice produces the same result.
 """
 
 import json
+import argparse
+import copy
+import tempfile
 import os
 import re
 from pathlib import Path
@@ -24,7 +27,7 @@ PROFILE_DIR = _REPO_ROOT / "profiles"
 GRAPH_PATH = _REPO_ROOT / "graph.json"
 OVERVIEW_DIR = _REPO_ROOT / "overviews"
 
-SKIP_SLUGS = {'README', '1ce0ear', 'annevi', 'baimeow', 'li4n0', 'wuhan005', 'xzhou'}
+SKIP_SLUGS = {'README'}
 
 LINEAGE_KEYWORDS = [
     '师门', '谱系', '师承', '学术网络', '关系网', '合作网',
@@ -517,7 +520,7 @@ def extract_edges_from_section(section: str, profile_slug: str) -> list:
 
         if rel_type in (REL_ADVISOR, REL_GRAND_ADVISOR):
             source, target = slug, profile_slug
-            etype = REL_ADVISOR
+            etype = rel_type
         elif rel_type == REL_STUDENT:
             source, target = profile_slug, slug
             etype = REL_ADVISOR
@@ -525,8 +528,7 @@ def extract_edges_from_section(section: str, profile_slug: str) -> list:
             source, target = profile_slug, slug
             etype = rel_type
         else:
-            source, target = profile_slug, slug
-            etype = REL_COLLABORATOR
+            return  # no explicit relation: do not invent a collaborator edge
 
         keys = edge_keys(source, target, etype)
         if not keys & seen:
@@ -535,7 +537,7 @@ def extract_edges_from_section(section: str, profile_slug: str) -> list:
                 'source': source,
                 'target': target,
                 'type': etype,
-                'evidence': (evidence or f'From {profile_slug} profile')[:EVIDENCE_TRUNCATE],
+                'evidence': f'Candidate from profiles/{profile_slug}.md: {(evidence or "lineage section")[:EVIDENCE_TRUNCATE]}',
                 'mention_name': person_name,
                 'mention_inst': person_inst or '',
             })
@@ -584,7 +586,7 @@ def extract_edges_from_section(section: str, profile_slug: str) -> list:
                     if ctx != REL_UNKNOWN:
                         tree_context_type = ctx
                     else:
-                        tree_context_type = REL_ADVISOR
+                        tree_context_type = REL_UNKNOWN
                     add_edge(name, inst, tree_context_type, f'Tree root: {stripped[:80]}')
                 elif ctx != REL_UNKNOWN:
                     # Label like "密切合作者:", "外部重要合作导师:"
@@ -629,7 +631,7 @@ def extract_edges_from_section(section: str, profile_slug: str) -> list:
                     elif current_rel_type != REL_UNKNOWN:
                         edge_type = current_rel_type
                     else:
-                        edge_type = REL_COLLABORATOR
+                        edge_type = REL_UNKNOWN
 
                     if '同门' in context:
                         edge_type = REL_SIBLING
@@ -658,7 +660,7 @@ def extract_edges_from_section(section: str, profile_slug: str) -> list:
                     edge_type = current_rel_type
                 else:
                     ctx = _classify_text(combined)
-                    edge_type = ctx if ctx != REL_UNKNOWN else 'collaborator'
+                    edge_type = ctx if ctx != REL_UNKNOWN else REL_UNKNOWN
 
                 add_edge(name, '', edge_type,
                          f'{current_subsection}: {role_hint[:60]}')
@@ -672,7 +674,7 @@ def extract_edges_from_section(section: str, profile_slug: str) -> list:
                     edge_type = current_rel_type
                 else:
                     ctx = _classify_text(stripped)
-                    edge_type = ctx if ctx != REL_UNKNOWN else 'collaborator'
+                    edge_type = ctx if ctx != REL_UNKNOWN else REL_UNKNOWN
                 add_edge(name, inst, edge_type,
                          f'{current_subsection or "lineage"}: {name}')
             continue
@@ -696,7 +698,7 @@ def extract_edges_from_section(section: str, profile_slug: str) -> list:
                 elif current_rel_type != REL_UNKNOWN:
                     edge_type = current_rel_type
                 else:
-                    edge_type = REL_COLLABORATOR
+                    edge_type = REL_UNKNOWN
                 add_edge(name, info, edge_type,
                          f'{current_subsection or "lineage"}: {name}')
             continue
@@ -775,22 +777,8 @@ def extract_from_profile(filepath: Path) -> dict:
 
 
 def extract_from_overviews() -> list:
-    """Extract special edges from overview files."""
-    edges = []
-    if not OVERVIEW_DIR.exists():
-        return edges
-    for f in OVERVIEW_DIR.glob('*.md'):
-        text = f.read_text(encoding='utf-8')
-        for m in re.finditer(r'###?\s+(.+?)\s*[×x]\s*(.+?)\s+关系', text):
-            slug_a = slugify(m.group(1).strip())
-            slug_b = slugify(m.group(2).strip())
-            if slug_a and slug_b:
-                edges.append({
-                    'source': slug_a, 'target': slug_b,
-                    'type': 'couple',
-                    'evidence': f'Relationship analysis in {f.stem}'
-                })
-    return edges
+    """Headings and coappearance do not establish personal relationships."""
+    return []
 
 
 # ── Merge ─────────────────────────────────────────────────────────
@@ -798,7 +786,7 @@ def extract_from_overviews() -> list:
 def merge_graph(extractions: list, overview_edges: list, existing_graph=None) -> tuple:
     """Merge all extractions into graph, preserving existing data."""
     if existing_graph is not None:
-        graph = existing_graph
+        graph = copy.deepcopy(existing_graph)
     elif GRAPH_PATH.exists():
         with open(GRAPH_PATH, 'r', encoding='utf-8') as f:
             graph = json.load(f)
@@ -806,6 +794,7 @@ def merge_graph(extractions: list, overview_edges: list, existing_graph=None) ->
         graph = {'nodes': [], 'edges': []}
 
     node_map = {n['id']: n for n in graph['nodes']}
+    preserved_ids = set(node_map)
     edge_set = set()
     for e in graph['edges']:
         t = e.get('type', e.get('relation', ''))
@@ -879,6 +868,8 @@ def merge_graph(extractions: list, overview_edges: list, existing_graph=None) ->
     # Use id as fallback for validation (blank names are not automatically garbage)
     garbage_ids = set()
     for nid, node in node_map.items():
+        if nid in preserved_ids:
+            continue
         if node.get('has_profile'):
             continue
         name = node.get('name') or ''
@@ -909,7 +900,7 @@ def merge_graph(extractions: list, overview_edges: list, existing_graph=None) ->
 
     final_nodes = []
     for nid, node in sorted(node_map.items()):
-        if node.get('has_profile') or nid in edge_nodes or node.get('mentioned_in'):
+        if nid in preserved_ids or node.get('has_profile') or nid in edge_nodes or node.get('mentioned_in'):
             final_nodes.append(node)
 
     graph['nodes'] = sorted(final_nodes, key=lambda n: n['id'])
@@ -921,6 +912,15 @@ def merge_graph(extractions: list, overview_edges: list, existing_graph=None) ->
 # ── Main ──────────────────────────────────────────────────────────
 
 def main():
+    global PROFILE_DIR, GRAPH_PATH, OVERVIEW_DIR
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=Path, required=True, help='Explicit unbox data root')
+    parser.add_argument('--dry-run', action='store_true')
+    args = parser.parse_args()
+    data_root = args.root.expanduser().resolve()
+    PROFILE_DIR, GRAPH_PATH, OVERVIEW_DIR = data_root/'profiles', data_root/'graph.json', data_root/'overviews'
+    if not PROFILE_DIR.is_dir():
+        parser.error('data root must contain profiles/')
     profiles = [f for f in PROFILE_DIR.glob('*.md') if f.stem not in SKIP_SLUGS]
     print(f"Scanning {len(profiles)} profile files...")
 
@@ -958,6 +958,7 @@ def main():
         print(f"\nExtraction errors ({len(errors)}):")
         for err in errors[:10]:
             print(f"  {err}")
+        raise SystemExit('Refusing partial graph write after extraction errors.')
 
     # Stats: total edges extracted
     total_extracted = sum(len(e['edges']) for e in extractions)
@@ -976,8 +977,20 @@ def main():
 
     graph, stats = merge_graph(extractions, overview_edges, existing_graph=old_graph)
 
-    with open(GRAPH_PATH, 'w', encoding='utf-8') as f:
-        json.dump(graph, f, indent=2, ensure_ascii=False)
+    if args.dry_run:
+        print(json.dumps(graph, indent=2, ensure_ascii=False))
+        return
+    fd, temporary = tempfile.mkstemp(prefix='.graph-', suffix='.json', dir=data_root)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(graph, f, indent=2, ensure_ascii=False)
+            f.write('\n')
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temporary, GRAPH_PATH)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
     # Post-scan
     new_edge_nodes = set()
@@ -998,15 +1011,6 @@ def main():
         print(f"\nRemaining zero-edge profiles ({len(new_zero)}):")
         for s in sorted(new_zero):
             print(f"  {s}")
-
-    # Verify
-    print("\n--- Verification ---")
-    for check in ['cheng-lu', 'chenxi-liu', 'chengxu-zhuang', 'chunyuan-li']:
-        slug_edges = [e for e in graph['edges']
-                      if e['source'] == check or e['target'] == check]
-        print(f"  {check}: {len(slug_edges)} edges")
-        for e in slug_edges[:5]:
-            print(f"    {e['type']}: {e['source']} -> {e['target']}")
 
     # Spot-check: show a few newly added edges for quality
     print("\n--- Sample new edges (first 20) ---")

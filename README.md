@@ -1,54 +1,42 @@
 # unbox-skills
 
-Researcher profiling toolkit for Claude Code. Three skills that work together to build and maintain a knowledge graph of academic researchers.
+Version 1.1.0. Three portable skills: researcher/entity investigation (`unbox`),
+relationship graph maintenance (`unbox-graph`) and selective selfOS compilation
+(`unbox-to-wiki`).
 
-## Skills
+Organize research around unresolved questions. Reuse established identity anchors
+but recheck conflicts and time-sensitive claims. Native readers/browser/CUA and
+optional CLIs are interchangeable acquisition paths, not a mandatory search chain.
+Delegate only independent questions when supported and authorized; main-thread
+execution is valid. Keep source dates, exact URLs, quoted speaker/time intervals,
+observed video coverage and analyst inferences distinct.
 
-| Skill | Purpose | Trigger |
-|-------|---------|---------|
-| `unbox` | Deep-dive investigation of researchers | `/unbox <name or URL>` |
-| `unbox-graph` | Graph sync, cross-reference enrichment, structural analysis | `/unbox-graph sync\|enrich\|think` |
-| `unbox-to-wiki` | Compile profiles into selfOS wiki entries | `/unbox-to-wiki <name>` |
+## Install and invoke
 
-## Workflow
+Codex: use the yuanbo-skills plugin marketplace and
+`$unbox-skills:unbox` (or the skill selector). Do not register duplicate global
+copies. Claude Code plugin: `/unbox-skills:unbox`. Other hosts use their installer
+and selector or natural language.
 
-```
-/unbox <target>          # investigate researcher(s), write profiles
-/unbox-graph sync        # extract relationships into graph.json
-/unbox-graph enrich      # cross-reference facts between connected profiles
-/unbox-graph think       # structural analysis, recommend next targets
-```
+## Data and graph script
 
-## Setup
-
-Symlink each skill into `~/.claude/skills/`:
+Resolve a user-configured output repository or the runtime contract's default;
+never write profiles or graph data into the installed plugin.
 
 ```bash
-ln -sf $(pwd)/unbox ~/.claude/skills/unbox
-ln -sf $(pwd)/unbox-graph ~/.claude/skills/unbox-graph
-ln -sf $(pwd)/unbox-to-wiki ~/.claude/skills/unbox-to-wiki
+python3 scripts/graph_sync.py --root /path/to/unbox-output --dry-run
+python3 scripts/graph_sync.py --root /path/to/unbox-output
+python3 tests/test_graph_sync.py
 ```
 
-## Scripts
+`--root` is now required; migrate old no-argument invocations to the actual data
+directory. Preview is read-only. The script preserves existing manual nodes and
+metadata, refuses partial writes after extraction errors, and atomically replaces
+graph.json on success. It no longer infers couples from an overview heading or
+collaboration from an unclassified mention. Extracted relationships are labeled
+profile-derived candidates, not independently verified evidence.
 
-- `scripts/graph_sync.py` — Standalone Python script that extracts nodes/edges from markdown profiles into `graph.json`. Stdlib only, idempotent.
-
-## Output
-
-Skill output (profiles, graph.json, overviews) lives in a separate repo: [unbox-output](https://github.com/freemty/unbox-output).
-
-## Architecture
-
-```
-unbox-skills/           # this repo (tools)
-  unbox/                # full investigation skill
-  unbox-graph/          # graph maintenance skill
-  unbox-to-wiki/        # wiki compilation skill
-  scripts/              # shared scripts
-
-unbox-output/           # separate repo (data)
-  profiles/             # researcher markdown profiles
-  overviews/            # batch summary reports
-  graph.json            # relationship graph
-  scripts/              # runtime copy of graph_sync.py
-```
+Existing profiles, overviews and graph schemas remain supported. Identity
+collisions, changed relationships and source conflicts require evidence review;
+text extraction is not full entity resolution. Wiki compilation remains selective,
+keeps original source provenance, and does not auto-commit.
