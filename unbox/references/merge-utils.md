@@ -45,7 +45,7 @@ Previously: cross-ref used `📎 交叉补充`, backfill used `🔍 补全` — 
 | Personality | 性格信号 > 其他发现 | 未验证 / 待挖 |
 | Unverified / speculative | Always: 未验证 / 待挖 | — |
 
-Insert at the **end** of the chosen section (before the next `##` heading), using the Edit tool.
+Insert at the **end** of the chosen section (before the next `##` heading), by applying a focused file edit.
 
 ### Idempotency Check (CRITICAL)
 
@@ -76,7 +76,8 @@ When a new fact contradicts existing content:
 
 ### Step 1: Compare Evidence Quality
 
-Priority order (highest first):
+Compare source identity, directness, event date and publication freshness. These
+source types are useful starting points, not an automatic override rule:
 1. Primary source (person's own homepage, their own blog/知乎)
 2. Official institutional page (university, company)
 3. Cited URL from a third party
@@ -107,7 +108,7 @@ Only for cross-ref mode: if both sides cite a URL and the conflict is about a ve
 
 ## Structural Rules
 
-- **Never add new sections** — only append within existing sections, or add to 未验证 / 待挖
+- **Preserve existing structure** — append within existing sections or 未验证 / 待挖. In authorized backfill, a genuinely missing section may be inserted before 未验证 without reorganizing the report.
 - **Preserve formatting** — match surrounding indentation and style
 - **Never restructure** — don't reorganize the report
 - **Conservative default** — when in doubt, add to 未验证 / 待挖 rather than asserting as fact
